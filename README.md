@@ -9,7 +9,7 @@
 ## 核心功能
 
 * **可视化 3 节点链路拓扑**：实时展示 `Codex 客户端 → 本地代理 → OpenAI 服务` 三段状态，一眼定位是「未走代理」还是「当前节点不支持 WebSocket」。
-* **智能人话诊断结论**：自动调用官方 `codex doctor --network-only` 验证 HTTP 可达性与 WebSocket 长连接，把终端输出翻译成清晰的排错建议；原始日志可折叠查看并一键复制。
+* **智能人话诊断 + WS 稳定性测速**：自动调用官方 `codex doctor --network-only` 验证 HTTP 可达性与 WebSocket 长连接并显示耗时；支持一键连续 3 轮「稳定性测速」对比不同节点延迟与波动；复制日志自动脱敏隐藏本机用户名。
 * **安全护栏与精准回滚**：
   * **仅在临时验证通过后才写入**：先临时附加 `--enable respect_system_proxy` 验证连通性，失败则不改动任何配置文件。
   * **SHA-256 防并发篡改**：写入前自动备份 `%USERPROFILE%\.codex\config.toml` 至 `clash-before.bak`，并校验文件只读/符号链接及并发修改。
@@ -24,7 +24,7 @@
 ## 使用方法
 
 ### 方式一：直接运行预编译程序（推荐）
-1. 前往本仓库右侧 [**Releases**](https://github.com/wuxing578/codex-proxy-fix/releases/latest) 下载最新版 `CodexProxyFix-v2.2.1.exe`。
+1. 前往本仓库右侧 [**Releases**](https://github.com/wuxing578/codex-proxy-fix/releases/latest) 下载最新版 `CodexProxyFix-v2.3.0.exe`。
 2. 打开 Clash Verge，选择支持 WebSocket 的可用节点，开启 **系统代理**（`127.0.0.1`，关闭 PAC）。
 3. 双击运行，点击 **「✦ 智能检测并修复」**，等待约 10–15 秒诊断完成。
 4. 看到提示修复成功后，重新打开 Codex 并新建对话验证。

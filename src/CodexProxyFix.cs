@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 智能连接助手")]
 [assembly: AssemblyDescription("解决 Windows 下 Codex 反复提示重新连接的代理诊断与修复工具")]
 [assembly: AssemblyProduct("Codex 智能连接助手")]
-[assembly: AssemblyVersion("2.2.1.0")]
-[assembly: AssemblyFileVersion("2.2.1.0")]
+[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyFileVersion("2.3.0.0")]
 
 namespace CodexProxyFix
 {
@@ -70,6 +70,7 @@ namespace CodexProxyFix
         public bool ReachabilityOk;
         public bool WebSocketOk;
         public bool HasFail;
+        public double ElapsedSeconds;
         public bool Passed
         {
             get { return ExitCode == 0 && ReachabilityOk && WebSocketOk && !HasFail; }
@@ -499,17 +500,37 @@ namespace CodexProxyFix
                 args += " --enable respect_system_proxy";
             }
 
+            Stopwatch sw = Stopwatch.StartNew();
             ProcessRunResult res = RunHiddenProcess(binPath, args, 35000);
+            sw.Stop();
             string combined = (res.StdOut + "\n" + res.StdErr).Trim();
             DoctorResult dr = new DoctorResult
             {
                 ExitCode = res.ExitCode,
                 Output = combined,
+                ElapsedSeconds = sw.Elapsed.TotalSeconds,
                 ReachabilityOk = Regex.IsMatch(combined, @"\[ok\]\s+reachability", RegexOptions.IgnoreCase),
                 WebSocketOk = Regex.IsMatch(combined, @"\[ok\]\s+websocket\s+connected", RegexOptions.IgnoreCase),
                 HasFail = Regex.IsMatch(combined, @"\[fail\]", RegexOptions.IgnoreCase)
             };
             return dr;
+        }
+
+        public static string SanitizeLog(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string result = raw;
+            if (!string.IsNullOrEmpty(userProfile))
+            {
+                result = Regex.Replace(result, Regex.Escape(userProfile), "%USERPROFILE%", RegexOptions.IgnoreCase);
+            }
+            string userName = Environment.UserName;
+            if (!string.IsNullOrEmpty(userName) && userName.Length >= 2)
+            {
+                result = Regex.Replace(result, @"\\Users\\" + Regex.Escape(userName) + @"(?=\\|$|\s)", @"\Users\<USER>", RegexOptions.IgnoreCase);
+            }
+            return result;
         }
 
         public static void BackupAndEnable(CodexEnvInfo env, Action<string> log)
@@ -707,7 +728,7 @@ namespace CodexProxyFix
         private TextBlock[] _chkIcons = new TextBlock[4];
         private TextBlock[] _chkTexts = new TextBlock[4];
 
-        private Button _btnFix, _btnTest, _btnUndo, _btnLog, _btnCopyLog, _btnRefresh, _btnTheme, _btnOpenDir;
+        private Button _btnFix, _btnTest, _btnStable, _btnUndo, _btnLog, _btnCopyLog, _btnRefresh, _btnTheme, _btnOpenDir;
         private TextBox _logBox;
         private TextBlock _footerStatus;
 
@@ -1089,13 +1110,14 @@ namespace CodexProxyFix
 
             _btnCopyLog = MakeLinkBtn("复制日志");
             _btnCopyLog.Margin = new Thickness(0, 0, 10, 0);
+            _btnCopyLog.ToolTip = "自动隐藏本机用户名后复制到剪贴板";
             _btnCopyLog.Visibility = Visibility.Collapsed;
             _btnCopyLog.Click += delegate
             {
                 try
                 {
-                    Clipboard.SetText(_logBuffer.ToString());
-                    _footerStatus.Text = "已复制诊断日志到剪贴板";
+                    Clipboard.SetText(CoreLogic.SanitizeLog(_logBuffer.ToString()));
+                    _footerStatus.Text = "已复制脱敏诊断日志到剪贴板（已隐藏用户名）";
                 }
                 catch { }
             };
@@ -1120,6 +1142,11 @@ namespace CodexProxyFix
             _btnTest.Margin = new Thickness(8, 0, 0, 0);
             _btnTest.Click += delegate { RunWorkflowAsync(true); };
 
+            _btnStable = MakeActionBtn("稳定性测速", false);
+            _btnStable.Margin = new Thickness(8, 0, 0, 0);
+            _btnStable.ToolTip = "连续 3 次检测 WebSocket 连通性与延迟，方便对比不同节点稳定性";
+            _btnStable.Click += delegate { RunStabilityTestAsync(); };
+
             _btnUndo = MakeActionBtn("一键还原", false);
             _btnUndo.Margin = new Thickness(8, 0, 0, 0);
             _btnUndo.IsEnabled = false;
@@ -1127,6 +1154,7 @@ namespace CodexProxyFix
 
             leftBtns.Children.Add(_btnFix);
             leftBtns.Children.Add(_btnTest);
+            leftBtns.Children.Add(_btnStable);
             leftBtns.Children.Add(_btnUndo);
             actRow.Children.Add(leftBtns);
             body.Children.Add(actRow);
@@ -1284,6 +1312,7 @@ namespace CodexProxyFix
                 FontSize = 12,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
+                FocusVisualStyle = null,
                 Cursor = Cursors.Hand,
                 Margin = new Thickness(2, 0, 0, 0)
             };
@@ -1294,9 +1323,10 @@ namespace CodexProxyFix
             Button b = new Button
             {
                 Content = text,
-                Padding = new Thickness(14, 7, 14, 7),
+                Padding = new Thickness(12, 7, 12, 7),
                 FontSize = 12,
                 FontWeight = isPrimary ? FontWeights.SemiBold : FontWeights.Medium,
+                FocusVisualStyle = null,
                 Cursor = Cursors.Hand,
                 Tag = isPrimary ? "primary" : "secondary"
             };
@@ -1336,6 +1366,7 @@ namespace CodexProxyFix
                 FontSize = 12,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
+                FocusVisualStyle = null,
                 Cursor = Cursors.Hand,
                 Tag = "link"
             };
@@ -1447,6 +1478,7 @@ namespace CodexProxyFix
             _isBusy = busy;
             _btnFix.IsEnabled = !busy;
             _btnTest.IsEnabled = !busy;
+            _btnStable.IsEnabled = !busy;
             _btnRefresh.IsEnabled = !busy;
             _btnUndo.IsEnabled = !busy && (_codexEnv != null && _codexEnv.HasBackup);
             _busyBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -1731,11 +1763,11 @@ namespace CodexProxyFix
 
                     AppendLog("开始当前配置网络诊断...");
                     DoctorResult cur = CoreLogic.RunDoctor(_codexEnv.CodexBin, false);
-                    AppendLog("当前配置 doctor 结果 (exit=" + cur.ExitCode + "):\n" + cur.Output);
+                    AppendLog(string.Format("当前配置 doctor 结果 (exit={0}, 耗时={1:F1}s):\n{2}", cur.ExitCode, cur.ElapsedSeconds, cur.Output));
 
                     Dispatcher.Invoke(new Action(delegate
                     {
-                        if (cur.Passed) SetCheck(1, "ok", "HTTP & WS 通");
+                        if (cur.Passed) SetCheck(1, "ok", string.Format("通 ({0:F1}s)", cur.ElapsedSeconds));
                         else if (cur.ReachabilityOk && !cur.WebSocketOk) SetCheck(1, "warn", "HTTP 通 / WS 失败");
                         else SetCheck(1, "fail", "当前链路不通");
                     }));
@@ -1787,7 +1819,7 @@ namespace CodexProxyFix
 
                     AppendLog("开始临时启用 --enable respect_system_proxy 验证...");
                     DoctorResult temp = CoreLogic.RunDoctor(_codexEnv.CodexBin, true);
-                    AppendLog("临时代理 doctor 结果 (exit=" + temp.ExitCode + "):\n" + temp.Output);
+                    AppendLog(string.Format("临时代理 doctor 结果 (exit={0}, 耗时={1:F1}s):\n{2}", temp.ExitCode, temp.ElapsedSeconds, temp.Output));
 
                     if (!temp.Passed)
                     {
@@ -1816,7 +1848,7 @@ namespace CodexProxyFix
                         _l2Tag.Foreground = _successBrush;
                         _n3Dot.Fill = _successBrush;
                         _n3Sub.Text = "HTTP & WS 正常";
-                        SetCheck(2, "ok", "HTTP & WS 通");
+                        SetCheck(2, "ok", string.Format("通 ({0:F1}s)", temp.ElapsedSeconds));
                     }));
 
                     if (onlyTest)
@@ -1889,6 +1921,137 @@ namespace CodexProxyFix
                         SetCheck(3, "fail", "已中止");
                         SetInsight("!", "error", "操作已安全中止", ex.Message);
                         _footerStatus.Text = "操作中止";
+                        SetBusy(false, null);
+                    }));
+                }
+            });
+        }
+
+        private void RunStabilityTestAsync()
+        {
+            if (_isBusy) return;
+
+            SetBusy(true, "正在执行 3 轮 WS 稳定性测速");
+            SetInsight("●", "accent", "正在连续进行 3 次 WebSocket 稳定性测速...", "用于对比不同代理节点的连接成功率和响应延迟，不会修改任何配置。");
+
+            Task.Factory.StartNew(delegate
+            {
+                try
+                {
+                    ProxyEnvInfo latestProxy = CoreLogic.InspectProxy();
+                    CodexEnvInfo latestCodex = CoreLogic.InspectCodex();
+
+                    Dispatcher.Invoke(new Action(delegate
+                    {
+                        _proxyEnv = latestProxy;
+                        _codexEnv = latestCodex;
+                        RenderEnvSnapshot(true);
+                    }));
+
+                    if (!_codexEnv.FeatureSupported)
+                    {
+                        Dispatcher.Invoke(new Action(delegate
+                        {
+                            MessageBox.Show("未找到支持诊断功能的 Codex，请先安装或更新 Codex。", "无法测速", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            SetBusy(false, null);
+                        }));
+                        return;
+                    }
+
+                    bool proxyReady = _proxyEnv.SystemProxyEnabled && _proxyEnv.ProxyPort > 0 && _proxyEnv.PortReachable;
+                    bool useTempProxy = !_codexEnv.FeatureEnabled && proxyReady;
+                    int total = 3;
+                    int passedCount = 0;
+                    List<double> passLatencies = new List<double>();
+
+                    AppendLog(string.Format("开始 WS 稳定性测速（共 {0} 轮，模式={1}）...", total,
+                        _codexEnv.FeatureEnabled ? "已启用系统代理" : (useTempProxy ? "临时启用系统代理" : "当前直连/TUN")));
+
+                    Dispatcher.Invoke(new Action(delegate
+                    {
+                        SetCheck(1, "run", "第 1/3 轮...");
+                        SetCheck(2, "run", "测速中...");
+                        SetCheck(3, "idle", "仅测速未写入");
+                    }));
+
+                    for (int i = 1; i <= total; i++)
+                    {
+                        int round = i;
+                        Dispatcher.Invoke(new Action(delegate
+                        {
+                            SetCheck(1, "run", string.Format("第 {0}/{1} 轮...", round, total));
+                            SetInsight("●", "accent", string.Format("稳定性测速中（第 {0}/{1} 轮）...", round, total),
+                                "正在检测当前节点 HTTP 与 WebSocket 握手延迟，请稍候。");
+                        }));
+
+                        DoctorResult r = CoreLogic.RunDoctor(_codexEnv.CodexBin, useTempProxy);
+                        if (r.Passed)
+                        {
+                            passedCount++;
+                            passLatencies.Add(r.ElapsedSeconds);
+                        }
+                        AppendLog(string.Format("第 {0}/{1} 轮结果: {2} | 耗时 {3:F2}s (HTTP={4}, WS={5})",
+                            round, total, r.Passed ? "通过" : "失败", r.ElapsedSeconds, r.ReachabilityOk, r.WebSocketOk));
+                    }
+
+                    double avg = passLatencies.Count > 0 ? passLatencies.Average() : 0;
+                    double jitter = passLatencies.Count >= 2 ? (passLatencies.Max() - passLatencies.Min()) : 0;
+
+                    Dispatcher.Invoke(new Action(delegate
+                    {
+                        if (passedCount == total)
+                        {
+                            _line1.Stroke = _successBrush;
+                            _l1Tag.Text = _codexEnv.FeatureEnabled ? "已走系统代理" : (useTempProxy ? "临时代理通过" : "当前链路");
+                            _l1Tag.Foreground = _successBrush;
+                            _line2.Stroke = _successBrush;
+                            _l2Tag.Text = string.Format("均 {0:F1}s", avg);
+                            _l2Tag.Foreground = _successBrush;
+                            _n3Dot.Fill = _successBrush;
+                            _n3Sub.Text = "3/3 稳定通过";
+                            SetCheck(1, "ok", string.Format("3/3 通过"));
+                            SetCheck(2, "ok", string.Format("均 {0:F1}s", avg));
+                            SetInsight("✓", "success",
+                                string.Format("当前节点稳定性优秀（3/3 通过 · 平均 {0:F2}s，波动 {1:F2}s）", avg, jitter),
+                                "HTTP 与 WebSocket 连续 3 次均稳定连通，适合长期用于 Codex 对话。");
+                        }
+                        else if (passedCount > 0)
+                        {
+                            _line2.Stroke = _warningBrush;
+                            _l2Tag.Text = string.Format("{0}/3 通过", passedCount);
+                            _l2Tag.Foreground = _warningBrush;
+                            _n3Dot.Fill = _warningBrush;
+                            _n3Sub.Text = "存在偶发波动";
+                            SetCheck(1, "warn", string.Format("{0}/3 通过", passedCount));
+                            SetCheck(2, "warn", string.Format("均 {0:F1}s", avg));
+                            SetInsight("!", "warning",
+                                string.Format("当前节点存在波动（{0}/3 通过 · 成功均值 {1:F2}s）", passedCount, avg),
+                                "偶发 WebSocket 超时容易导致对话中途提示重连，建议在 Clash Verge 切换更低延迟、更稳定的节点后重新测速。");
+                        }
+                        else
+                        {
+                            _line2.Stroke = _errorBrush;
+                            _l2Tag.Text = "0/3 失败";
+                            _l2Tag.Foreground = _errorBrush;
+                            _n3Dot.Fill = _errorBrush;
+                            _n3Sub.Text = "节点不可用";
+                            SetCheck(1, "fail", "0/3 通过");
+                            SetCheck(2, "fail", "WS 不可用");
+                            SetInsight("!", "error", "当前节点 3 次测速全部失败（0/3）",
+                                "请检查 Clash 节点是否支持 WebSocket、chatgpt.com 分流规则是否正确，或换一个节点后再点「稳定性测速」。");
+                        }
+
+                        _footerStatus.Text = string.Format("测速完成：{0}/3 通过", passedCount);
+                        SetBusy(false, null);
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("稳定性测速异常: " + ex.Message);
+                    Dispatcher.Invoke(new Action(delegate
+                    {
+                        SetInsight("!", "error", "稳定性测速异常", ex.Message);
+                        _footerStatus.Text = "测速中止";
                         SetBusy(false, null);
                     }));
                 }
