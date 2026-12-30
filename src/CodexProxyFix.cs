@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 智能连接助手")]
 [assembly: AssemblyDescription("解决 Windows 下 Codex 反复提示重新连接的代理诊断与修复工具")]
 [assembly: AssemblyProduct("Codex 智能连接助手")]
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.2.1.0")]
+[assembly: AssemblyFileVersion("2.2.1.0")]
 
 namespace CodexProxyFix
 {
@@ -482,7 +482,7 @@ namespace CodexProxyFix
                     ProcessRunResult ver = RunHiddenProcess(info.CodexBin, "--version", 5000);
                     if (ver.ExitCode == 0)
                     {
-                        info.Version = ver.StdOut.Trim();
+                        info.Version = Regex.Replace(ver.StdOut.Trim(), @"^codex-cli\s+", "v", RegexOptions.IgnoreCase);
                     }
                 }
                 catch { }
@@ -1736,7 +1736,7 @@ namespace CodexProxyFix
                     Dispatcher.Invoke(new Action(delegate
                     {
                         if (cur.Passed) SetCheck(1, "ok", "HTTP & WS 通");
-                        else if (cur.ReachabilityOk && !cur.WebSocketOk) SetCheck(1, "warn", "仅 HTTP 通，WS 失败");
+                        else if (cur.ReachabilityOk && !cur.WebSocketOk) SetCheck(1, "warn", "HTTP 通 / WS 失败");
                         else SetCheck(1, "fail", "当前链路不通");
                     }));
 
@@ -1823,6 +1823,9 @@ namespace CodexProxyFix
                     {
                         Dispatcher.Invoke(new Action(delegate
                         {
+                            _line1.Stroke = _successBrush;
+                            _l1Tag.Text = "临时代理通过";
+                            _l1Tag.Foreground = _successBrush;
                             SetCheck(3, "idle", "仅诊断未写入");
                             SetInsight("✓", "success", "临时代理验证通过！启用系统代理可解决重连",
                                 "当前为「仅诊断」模式，未修改配置文件。点击「智能检测并修复」即可应用。");

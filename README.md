@@ -2,6 +2,8 @@
 
 一款**零依赖、免管理员权限**的 Windows 图形界面小工具（单文件原生 WPF，编译后仅 ~64 KB），用于解决 Windows 环境下 **OpenAI Codex（桌面端 / CLI）** 配合 Clash Verge 等本地代理使用时反复提示 **「重新连接」**（WebSocket 断连 / 未遵循系统代理）的问题。
 
+![Codex 智能连接助手运行效果](docs/preview.png)
+
 ---
 
 ## 核心功能
@@ -22,7 +24,7 @@
 ## 使用方法
 
 ### 方式一：直接运行预编译程序（推荐）
-1. 前往本仓库右侧 [**Releases**](https://github.com/wuxing578/codex-proxy-fix/releases) 下载 `CodexProxyFix-v2.2.0.exe`。
+1. 前往本仓库右侧 [**Releases**](https://github.com/wuxing578/codex-proxy-fix/releases/latest) 下载最新版 `CodexProxyFix-v2.2.1.exe`。
 2. 打开 Clash Verge，选择支持 WebSocket 的可用节点，开启 **系统代理**（`127.0.0.1`，关闭 PAC）。
 3. 双击运行，点击 **「✦ 智能检测并修复」**，等待约 10–15 秒诊断完成。
 4. 看到提示修复成功后，重新打开 Codex 并新建对话验证。
@@ -46,6 +48,8 @@ codex-proxy-fix/
 │   ├── CodexProxyFix.cs   # 单文件 C# WPF 源码（界面 + 代理检测 + 诊断 + 安全回滚）
 │   ├── app.manifest       # 高 DPI（PerMonitorV2）与普通用户权限（asInvoker）清单
 │   └── app.ico            # 多分辨率矢量风格应用图标
+├── docs/
+│   └── preview.png        # 界面实机运行截图
 ├── build.ps1              # 一键零依赖编译脚本（输出至 dist/Codex连接助手.exe）
 ├── README.md              # 项目说明
 ├── LICENSE                # MIT 开源协议
