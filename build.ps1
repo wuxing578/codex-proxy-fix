@@ -1,17 +1,22 @@
 ﻿$ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 
-$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$srcDir = Join-Path $root "src"
+$distDir = Join-Path $root "dist"
+New-Item -ItemType Directory -Path $srcDir -Force | Out-Null
+New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+
 $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (!(Test-Path $csc)) { throw "未找到系统内置 .NET 4.x 编译器: $csc" }
 
 $wpfDir = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\WPF"
-$src = Join-Path $dir "CodexProxyFix.cs"
-$manifest = Join-Path $dir "app.manifest"
-$icoPath = Join-Path $dir "app.ico"
-$out = Join-Path $dir "Codex连接助手.exe"
+$src = Join-Path $srcDir "CodexProxyFix.cs"
+$manifest = Join-Path $srcDir "app.manifest"
+$icoPath = Join-Path $srcDir "app.ico"
+$out = Join-Path $distDir "Codex连接助手.exe"
 
-# 生成高质感多尺寸矢量风格 PNG-in-ICO 图标（16 / 32 / 48 / 256）
+# 生成多尺寸矢量风格 PNG-in-ICO 图标（16 / 32 / 48 / 256）
 function New-AppIcon([string]$targetPath) {
     $sizes = @(16, 32, 48, 256)
     $pngList = New-Object System.Collections.Generic.List[byte[]]
@@ -27,7 +32,6 @@ function New-AppIcon([string]$targetPath) {
         $w = [float]($sz - $pad * 2)
         $rad = [float]($sz * 0.24)
 
-        # 圆角矩形路径
         $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
         $gp.AddArc($pad, $pad, $rad * 2, $rad * 2, 180, 90)
         $gp.AddArc($pad + $w - $rad * 2, $pad, $rad * 2, $rad * 2, 270, 90)
@@ -35,7 +39,6 @@ function New-AppIcon([string]$targetPath) {
         $gp.AddArc($pad, $pad + $w - $rad * 2, $rad * 2, $rad * 2, 90, 90)
         $gp.CloseFigure()
 
-        # Fluent 蓝紫渐变背景
         $rect = New-Object System.Drawing.RectangleF($pad, $pad, $w, $w)
         $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
             $rect,
@@ -45,7 +48,6 @@ function New-AppIcon([string]$targetPath) {
         )
         $g.FillPath($grad, $gp)
 
-        # 白色极简连接拓扑 + 中心星芒
         $penW = [Math]::Max(1.4, [float]($sz * 0.075))
         $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(230, 255, 255, 255), $penW)
         $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
@@ -56,16 +58,13 @@ function New-AppIcon([string]$targetPath) {
         $lx = [float]($sz * 0.28)
         $rx = [float]($sz * 0.72)
 
-        # 水平连接线
         $g.DrawLine($pen, $lx, $cy, $rx, $cy)
 
-        # 左右两个白色节点圆
         $nr = [Math]::Max(1.5, [float]($sz * 0.09))
         $whiteBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
         $g.FillEllipse($whiteBrush, $lx - $nr, $cy - $nr, $nr * 2, $nr * 2)
         $g.FillEllipse($whiteBrush, $rx - $nr, $cy - $nr, $nr * 2, $nr * 2)
 
-        # 中央青绿色畅通核心点
         $cr = [Math]::Max(2.0, [float]($sz * 0.135))
         $coreBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 52, 211, 153))
         $g.FillEllipse($coreBrush, $cx - $cr, $cy - $cr, $cr * 2, $cr * 2)
@@ -82,12 +81,11 @@ function New-AppIcon([string]$targetPath) {
         $ms.Dispose(); $coreBrush.Dispose(); $whiteBrush.Dispose(); $pen.Dispose(); $grad.Dispose(); $gp.Dispose(); $g.Dispose(); $bmp.Dispose()
     }
 
-    # 打包成标准 .ico 文件
     $fs = [System.IO.File]::Open($targetPath, [System.IO.FileMode]::Create)
     $bw = New-Object System.IO.BinaryWriter($fs)
-    $bw.Write([UInt16]0)                  # Reserved
-    $bw.Write([UInt16]1)                  # Type = ICO
-    $bw.Write([UInt16]$sizes.Count)       # Count
+    $bw.Write([UInt16]0)
+    $bw.Write([UInt16]1)
+    $bw.Write([UInt16]$sizes.Count)
 
     $offset = 6 + 16 * $sizes.Count
     for ($i = 0; $i -lt $sizes.Count; $i++) {
@@ -95,12 +93,12 @@ function New-AppIcon([string]$targetPath) {
         $data = $pngList[$i]
         $bw.Write([byte]($(if ($s -ge 256) { 0 } else { $s })))
         $bw.Write([byte]($(if ($s -ge 256) { 0 } else { $s })))
-        $bw.Write([byte]0)                # ColorCount
-        $bw.Write([byte]0)                # Reserved
-        $bw.Write([UInt16]1)              # Planes
-        $bw.Write([UInt16]32)             # BitCount
-        $bw.Write([UInt32]$data.Length)   # BytesInRes
-        $bw.Write([UInt32]$offset)        # ImageOffset
+        $bw.Write([byte]0)
+        $bw.Write([byte]0)
+        $bw.Write([UInt16]1)
+        $bw.Write([UInt16]32)
+        $bw.Write([UInt32]$data.Length)
+        $bw.Write([UInt32]$offset)
         $offset += $data.Length
     }
     for ($i = 0; $i -lt $pngList.Count; $i++) {

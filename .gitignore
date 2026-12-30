@@ -1,8 +1,7 @@
-# 编译产物（建议发布到 GitHub Releases，不纳入 Git 源码历史）
+# 编译输出与本地归档（不纳入 Git 源码历史）
+dist/
+archive/
 *.exe
-
-# 本地临时文件与原始参考压缩包
 *.zip
 *.bak
 *.old
-解决每次提示“重新连接”的问题/
